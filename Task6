@@ -1,0 +1,292 @@
+using System.Collections.Specialized;
+using System.Reflection;
+using static System.Runtime.InteropServices.JavaScript.JSType;
+
+class Programm
+{
+    static void Main(string[] args)
+    {
+        Console.WriteLine("== Библиотека ==");
+        Console.WriteLine("1. Показать каталог");
+        Console.WriteLine("2. Поиск по названию");
+        Console.WriteLine("3. Сортировка по стоимости");
+        Console.WriteLine("4. Выдать книгу");
+        Console.WriteLine("0. Выход");
+
+        int answer1;
+
+        Actions actions = new Actions();
+
+        while (true)
+        {
+            Console.Write("Выберите действие: ");
+            answer1 = int.Parse(Console.ReadLine());
+            switch (answer1)
+            {
+                case 0: return; break;
+                case 1: actions.ShowCatalog(); break;
+                case 2: actions.FindBook(); break;
+                case 3: Console.WriteLine("Не сделано"); break;
+                case 4: actions.GetBook(); break;
+                default: Console.WriteLine("Нет такого действия"); break;
+            }
+        }
+    }
+
+
+
+    class Actions
+    {
+        List<string> printedBooks = new List<string>()
+            {
+            "1; Канашибари. Пока не погаснет последний фонарь. Том 1; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 980; О2 Young adult книги; 392",
+            "2; Канашибари. Пока не погаснет последний фонарь. Том 2; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 895; О2 Young adult книги; 384",
+            "3; Канашибари. Пока не погаснет последний фонарь. Том 3; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 916; О2 Young adult книги; 480",
+            "4; Канашибари. Пока не погаснет последний фонарь. Том 4; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 960; О2 Young adult книги; 480",
+            "5; Канашибари. Пока не погаснет последний фонарь. Обратный отсчет; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 875; О2 Young adult книги; 416"
+            };
+
+        List<string> audioBooks = new List<string>()
+            {
+            "1; Канашибари. Пока не погаснет последний фонарь. Том 1; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 990; 11 ч.; Актерский коллектив",
+            "2; Канашибари. Пока не погаснет последний фонарь. Том 2; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 905; 12 ч. Актерский коллектив",
+            "3; Канашибари. Пока не погаснет последний фонарь. Том 3; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 926; 13 ч.; Актерский коллектив",
+            "4; Канашибари. Пока не погаснет последний фонарь. Том 4; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 970; 13 ч.; Актерский коллектив",
+            "5; Канашибари. Пока не погаснет последний фонарь. Обратный отсчет; Ангелина Шэн, Вероника Шэн; Фэнтези;  Какое-то описание; 885; 12 ч.; Актерский коллектив"
+            };
+
+        string answer2;
+        string answer3;
+        string answer4;
+        string answer5;
+        int answer6;
+        public void ShowCatalog()
+        {
+            Console.Write("Какой каталог вы хотите увидеть? 1.Физические книги 2. Аудиокниги ");
+            answer2 = Console.ReadLine();
+
+            if (answer2 == "1")
+            {
+                Console.WriteLine("БИБЛИОТЕКА - КАТАЛОГ КНИГ");
+                Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+                Console.WriteLine($"{"ID",-5} | {"Наименование",-100} | {"Автор",-40} | {"Жанр",-10} | {"Описание",-50} | {"Стоимость",-10}");
+                Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+               
+
+                foreach (string book in printedBooks)
+                {
+                    string[] part = book.Split(";");
+                    Console.WriteLine($"{part[0],-5} | {part[1],-100} | {part[2],-40} | {part[3],-10} | {part[4],-50} | {part[5],-10} ");
+                }
+                Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+            }
+            else if (answer2 == "2") 
+            {
+                Console.WriteLine("БИБЛИОТЕКА - КАТАЛОГ АУДИОКНИГ");
+                Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+                Console.WriteLine($"{"ID",-5} | {"Наименование",-100} | {"Автор",-40} | {"Жанр",-10} | {"Описание",-50} | {"Стоимость",-10}");
+                Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+               
+
+                foreach (string book in audioBooks)
+                {
+                    string[] part = book.Split(";");
+                    Console.WriteLine($"{part[0],-5} | {part[1],-100} | {part[2],-40} | {part[3],-10} | {part[4],-50} | {part[5],-10} ");
+                }
+                Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+            }
+
+        }
+
+        public void FindBook()
+        {
+            Console.Write("Введите название для поиска: ");
+            answer4 = Console.ReadLine();
+
+            Console.Write("Из какого каталога вы хотите найти книгу? 1.Физические книги 2. Аудиокниги ");
+            answer3 = Console.ReadLine();
+
+            if (answer3 == "1")
+            {
+                for (int i = 0; i < printedBooks.Count; i++)
+                {
+                    string[] part = printedBooks[i].Split(";");
+                    if (part[1].ToLower().Contains(answer4))
+                    {
+                        Console.WriteLine("БИБЛИОТЕКА - ПОИСК КНИГ");
+                        Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+                        Console.WriteLine($"{"ID",-5} | {"Наименование",-100} | {"Автор",-40} | {"Жанр",-10} | {"Описание",-50} | {"Стоимость",-10}");
+                        Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+                        Console.WriteLine($"{part[0],-5} | {part[1],-100} | {part[2],-40} | {part[3],-10} | {part[4],-50} | {part[5],-10} ");
+                        Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+                    }
+                }
+            }
+            else if (answer3 == "2") 
+            {
+                for (int i = 0; i < printedBooks.Count; i++)
+                {
+                    string[] part = audioBooks[i].Split(";");
+                    if (part[1].ToLower().Contains(answer4))
+                    {
+                        Console.WriteLine("БИБЛИОТЕКА - ПОИСК КНИГ");
+                        Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+                        Console.WriteLine($"{"ID",-5} | {"Наименование",-100} | {"Автор",-40} | {"Жанр",-10} | {"Описание",-50} | {"Стоимость",-10}");
+                        Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+                        Console.WriteLine($"{part[0],-5} | {part[1],-100} | {part[2],-40} | {part[3],-10} | {part[4],-50} | {part[5],-10} ");
+                        Console.WriteLine("=======================================================================================================================================================================================================================================================================");
+                    }
+                }
+            }
+        }       
+
+        public void GetBook()
+        {
+            Console.Write("Из какого каталога вы хотите взять книгу? 1.Физические книги 2. Аудиокниги ");
+            answer5 = Console.ReadLine();
+
+            if(answer5 == "1")
+            {
+                var user = new ElUser(1, "Ник", "Email");
+                Console.Write("Введите id игры для выдачи: ");
+                answer6 = int.Parse(Console.ReadLine());
+
+                if (answer6 > 0 && answer6 <= printedBooks.Count)
+                {
+                   
+                    Console.WriteLine(user.Description());
+
+                    int id = answer6 - 1;
+                    Console.WriteLine("Книга выдана!");
+                }
+                else Console.WriteLine("Такой книги нет");
+                
+            }
+            else if(answer5 == "2")
+            {
+                Console.Write("Введите id игры для выдачи: ");
+                answer6 = int.Parse(Console.ReadLine());
+
+                var user = new ElUser(1, "Ник", "Email");
+                Console.WriteLine(user.Description());
+
+                if (answer6 > 0 && answer6 <= audioBooks.Count)
+                {
+                    
+                    Console.WriteLine(user.Description());
+
+                    int id = answer6 - 1;
+                    Console.WriteLine("Электронная книга выдана!");
+                }
+                else Console.WriteLine("Такой книги нет");
+            }
+        }
+    }
+
+
+    class Users
+    {
+        public int Id_User { get; set; }
+        public string Nickname { get; set; }
+
+        public Users(int id_User, string nickname)
+        {
+            Id_User = id_User;
+            Nickname = nickname;
+        }
+
+        public virtual string Description()
+        {
+            return $@"
+===================================================================================================
+Никнейм: {Nickname}
+";
+
+        }
+    }
+
+    class ElUser : Users
+    {
+        public string Email { get; set; }
+
+        public ElUser(int id_User, string nickname, string email) : base(id_User, nickname)
+        {
+            Email = email;
+        }
+
+        public override string Description()
+        {
+            return $@"
+{base.Description()}
+Email: {Email}
+";
+        }
+    }
+
+    class PhUser : Users
+    {
+        public int NumOfCard { get; set; }
+
+        public PhUser(int id_User, string nickname, int numOfCard) : base(id_User, nickname)
+        {
+            NumOfCard = numOfCard;
+        }
+
+        public override string Description()
+        {
+            return $@"
+{base.Description()}
+Email: {NumOfCard}
+";
+        }
+    }
+
+    class Books
+    {
+        public int Id_Book { get; set; }
+        public string Title { get; set; }
+        public string Author { get; set; }
+        public string Genre { get; set; }
+        public string Description { get; set; }
+        public double Cost { get; set; }
+
+        public Books(int id_Book, string title, string author, string genre, string description, double cost)
+        {
+            Id_Book = id_Book;
+            Title = title;
+            Author = author;
+            Genre = genre;
+            Description = description;
+            Cost = cost;
+        }
+    }
+
+    class PhBook : Books 
+    {
+        public string Publication { get; set; }
+        public int PageCount { get; set; }
+
+        public PhBook(int id_Book, string title, string author, string genre, string description, double cost, string publication, int pageCount) 
+            : base (id_Book, title, author, genre, description, cost)
+        {
+            Publication = publication;
+            PageCount = pageCount;
+        }
+
+        
+    }
+
+    class AudioBook : Books
+    {
+        public double Duration { get; set; }
+        public string NameOfReader { get; set; }
+
+        public AudioBook(int id_Book, string title, string author, string genre, string description, double cost, double duration, string nameOfReader)
+            :base(id_Book, title, author, genre, description, cost)
+        {
+            Duration = duration;
+            NameOfReader = nameOfReader;
+        }
+    }
+
+}
