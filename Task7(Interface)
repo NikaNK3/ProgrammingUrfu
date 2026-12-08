@@ -1,0 +1,328 @@
+class Programm
+{
+    static void Main(string[] args)
+    {
+        Console.WriteLine("== Библиотека ==");
+        Console.WriteLine("1. Показать каталог");
+        Console.WriteLine("2. Добавить данные");
+        Console.WriteLine("3. Найти данные");
+        Console.WriteLine("0. Выход");
+
+        int answer1;
+
+        Actions actions = new Actions();
+
+        while (true)
+        {
+            Console.Write("Выберите действие: ");
+            answer1 = int.Parse(Console.ReadLine());
+            switch (answer1)
+            {
+                case 0: return; break;
+                case 1: actions.ShowCatalog(); break;
+                case 2: actions.AddData(); break;
+                case 3: actions.FindData(); break;
+                 //case 4: actions.GetBook(); break;
+                default: Console.WriteLine("Нет такого действия"); break;
+            }
+        }
+
+    }
+
+    class Actions
+    {
+        List<string> books = new List<string>()
+        {
+            "Title1; 890; Description1",
+            "Title2; 900; Description2",
+            "Title3; 450; Description3",
+            "Title4; 765; Description4"
+        };
+
+        List<string> readers = new List<string>()
+        {
+            "Name1; Новичок",
+            "Name2; Новичок",
+            "Name3; Постоянный",
+            "Name4; Постоянный"
+        };
+
+        int answer2;
+        string newTitle;
+        int newPages;
+        string newDesc;
+        string newName;
+        string newType;
+        int newPeriod;
+        string newLine;
+        int answer3;
+        int answer4;
+        string answer5;
+        public void AddData()
+        {
+            Console.Write("Введите какие данные вы хотите добавить: 1.Читатель 2.Бумажная книга 3.Аудиокнига 4.Электронная книга ");
+            answer2 = int.Parse(Console.ReadLine());
+
+            if(answer2 == 1)
+            {
+                Console.Write("Введите имя читателя:  ");
+                newName = Console.ReadLine();
+
+                Console.Write("Введите тип читателя: Новичок или Постоянный ");
+                newType = Console.ReadLine();
+
+                if (newType == "Новичок") newPeriod = 14;
+                if (newType == "Постоянный") newPeriod = 30;
+                else Console.WriteLine("Нет такого типа читателя");
+
+                newLine = $"{newName}; {newType}; {newPeriod}";
+                readers.Add(newLine);
+            }
+
+            if (answer2 >=2 && answer2<=4)
+            {
+                Console.Write("Введите название книги:  ");
+                newTitle = Console.ReadLine();
+
+                Console.Write("Введите описание книги:  ");
+                newDesc = Console.ReadLine();
+
+                Console.Write("Введите количество страниц книги:  ");
+                newPages = int.Parse(Console.ReadLine());
+
+                newLine = $"{newTitle}; {newPages}; {newDesc}";
+                books.Add(newLine);
+                
+            }
+        }
+
+        public void ShowCatalog()
+        {
+            Console.Write("Какой каталог вы хотите увидеть? 1.Книги 2. Читатели ");
+            answer3 = int.Parse(Console.ReadLine());
+
+            if(answer3 == 1)
+            {
+                Console.WriteLine("БИБЛИОТЕКА - КАТАЛОГ КНИГ");
+                Console.WriteLine("===============================================================================================================");
+                Console.WriteLine($"{"Наименование",-50} | {"Количество страниц",-10} | {"Описание",-50}");
+                Console.WriteLine("===============================================================================================================");
+
+                foreach (var book in books) 
+                {
+                    string[] part = book.Split(";");
+                    Console.WriteLine($"{part[0],-50} | {part[1],-30} | {part[2],-50}");
+                }
+                Console.WriteLine("===============================================================================================================");
+            }
+            if (answer3 == 2)
+            {
+                Console.WriteLine("БИБЛИОТЕКА - СПИСОК ЧИТАТЕЛЕЙ");
+                Console.WriteLine("===============================================================================================================");
+                Console.WriteLine($"{"Имя",-50} | {"Тип",-20}");
+                Console.WriteLine("===============================================================================================================");
+
+                foreach(var reader in readers)
+                {
+                    string[] part = reader.Split(";");
+                    Console.WriteLine($"{part[0],-50} | {part[1],-20}");
+                }
+                Console.WriteLine("===============================================================================================================");
+            }
+        }
+
+        public void FindData()
+        {
+            Console.Write("Из какого каталога вы хотите найти книгу? 1.Книги 2. Читатели ");
+            answer4 = int.Parse(Console.ReadLine());
+
+            if (answer4 == 1)
+            {
+                Console.Write("Введите название для поиска: ");
+                answer5 = Console.ReadLine();
+
+                for(int i = 0; i < books.Count; i++)
+                {
+                    string[] part = books[i].Split(";");
+                    if (part[0].ToLower().Contains(answer5))
+                    {
+                        Console.WriteLine("БИБЛИОТЕКА - ПОИСК КНИГ");
+                        Console.WriteLine("===============================================================================================================");
+                        Console.WriteLine($"{"Наименование",-50} | {"Количество страниц",-10} | {"Описание",-50}");
+                        Console.WriteLine("===============================================================================================================");
+                        Console.WriteLine($"{part[0],-50} | {part[1],-30} | {part[2],-50}");
+                        Console.WriteLine("===============================================================================================================");
+                    }
+                }
+            }
+            if(answer4 == 2)
+            {
+                Console.Write("Введите имя для поиска: ");
+                answer5 = Console.ReadLine();
+
+                for (int i = 0; i < readers.Count; i++)
+                {
+                    string[] part = readers[i].Split(";");
+                    if (part[0].ToLower().Contains(answer5))
+                    {
+                        Console.WriteLine("БИБЛИОТЕКА - ПОИСК ЧИТАТЕЛЕЙ");
+                        Console.WriteLine("===============================================================================================================");
+                        Console.WriteLine($"{"Имя",-50} | {"Тип",-20}");
+                        Console.WriteLine("===============================================================================================================");
+                        Console.WriteLine($"{part[0],-50} | {part[1],-20}");
+                        Console.WriteLine("===============================================================================================================");
+                    }
+                }
+            }
+        }
+
+    }
+
+    //книгу можно прочитать/воспроизвести
+    interface IRead
+    {
+        string Title { get; }
+        int Pages { get; }
+        string Description {  get; }
+        string GetDescription()
+        {
+            return $"Описание книги: {Description}";
+        }
+    }
+
+    //книгу можно выдать на время
+    interface IGive
+    {
+        bool isAvailable { get; }
+        int PeriodDays { get; }
+        void GiveToReader(string nameOfReader);
+        void TakeFromReader();
+    }
+
+    class PaperBook : IRead, IGive
+    {
+        private bool _isAvailable = true;
+        private string reader {  get; set; }
+        public string Title { get; set; }
+        public string Description { get; set; }
+        public int PeriodDays { get; set; }
+        public int Pages { get; set; }
+        public bool isAvailable => _isAvailable;
+
+        public PaperBook(string title, int pages, string description, int periodDays = 14)
+        {
+            Title = title;
+            Pages = pages;
+            Description = description;
+        }
+
+        public void GiveToReader(string nameOfreader)
+        {
+            if (_isAvailable)
+            {
+                _isAvailable = false;
+                Console.WriteLine($"Книга {Title} выдана {reader}") ;
+            }
+        }
+
+        public void TakeFromReader()
+        {
+            _isAvailable = true;
+            reader = null;
+        }
+    }
+
+    class AudioBook : IRead
+    {
+        public string Title { get; }
+        public int MinutesOfListening { get;}
+        public int Pages => MinutesOfListening / 2;
+        public string Description { get; }
+        public AudioBook(string title, int minutesOfListening)
+        {
+            Title = title;
+            MinutesOfListening = minutesOfListening;
+        }
+
+        public string GetDescription()
+        {
+            return $"Описание книги: {Description}";
+        }
+    }
+
+    class ElBook : IRead, IGive
+    {
+        private bool _isAvailable = true;
+        private string reader { get; set; }
+        public string Title { get; set; }
+        public string Description { get; set; }
+        public int PeriodDays { get; set; }
+        public int Pages { get; set; }
+        public bool isAvailable => _isAvailable;
+
+        public ElBook(string title, int pages, string description, int periodDays = 14)
+        {
+            Title = title;
+            Pages = pages;
+            Description = description;
+        }
+
+        public void GiveToReader(string nameOfreader)
+        {
+            if (_isAvailable)
+            {
+                _isAvailable = false;
+                Console.WriteLine($"Книга {Title} выдана {reader}");
+            }
+        }
+
+        public void TakeFromReader()
+        {
+            _isAvailable = true;
+            reader = null;
+        }
+    }
+
+
+    public class Reader
+    {
+        public string Name { get; }
+        public string TypeOfReader { get; }
+        public int PeriodDays { get; }
+        public List<string> TakenBooks { get; set; } = new List<string>();
+        public Reader (string name, string typeOfReader, int periodDays)
+        {
+            Name = name;
+            TypeOfReader = typeOfReader;
+            PeriodDays = periodDays;
+        }
+        public void TakeBook(string title)
+        {
+            TakenBooks.Add(title);
+        }
+        public void ReturnBook(string title)
+        {
+            TakenBooks.Remove(title);
+        }
+        public string ReaderInfo()
+        {
+            return $"Имя: {Name}, \nКоличество взятых книг: {TakenBooks.Count}, \nСрок {PeriodDays}";
+        }
+    }
+
+    public class NewReader : Reader
+    {
+        public NewReader (string name, string typeOfReader, int periodDays=14) : base(name, typeOfReader, periodDays)
+        {
+        }
+    }
+
+    public class RegularReader : Reader
+    {
+        public  RegularReader(string name, string typeOfReader, int periodDays = 30) : base(name, typeOfReader, periodDays)
+        {
+        }
+    }
+
+   
+}
