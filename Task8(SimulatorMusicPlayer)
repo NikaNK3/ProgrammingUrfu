@@ -1,0 +1,241 @@
+using System.Net.NetworkInformation;
+
+class Program
+{
+    static void Main(string[] args)
+    {
+        string answer1;
+        string answer2;
+        string answer3;
+        string answer4;
+        string answer5;
+        string answer6;
+        string answer7;
+
+        MusicPlayer player = null;
+
+        var t1 = new Track
+        {
+            Title = "Название первого трека",
+            TimeOfTrack = 3.5,
+            Author = "Автор трека 1",
+            Album = "Какой то альбом"
+        };
+
+        var t2 = new LocalTrack
+        {
+            Title = "Название второго трека",
+            TimeOfTrack = 3.5,
+            Author = "Автор трека 2",
+            Album = "Какой то альбом",
+            FilePath = "Путь к файлу"
+        };
+
+
+        var t3 = new Track
+        {
+            Title = "Название третьего трека",
+            TimeOfTrack = 3.5,
+            Author = "Автор трека 3",
+            Album = "Какой то альбом"
+        };
+
+        var t4 = new Track
+        {
+            Title = "Название четвертого трека",
+            TimeOfTrack = 3.5,
+            Author = "Автор трека 4",
+            Album = "Какой то альбом"
+        };
+
+
+        //включение плеера и музыки
+        Console.Write("Включить плеер? ");
+        answer1 = Console.ReadLine();
+
+        if (answer1 == "да" || answer1 == "д") 
+        {
+            Console.Write("Вы подключили наушники? ");
+            answer2 = Console.ReadLine();
+
+            if (answer2 == "да" || answer2 == "д")
+            {
+                player = new MusicPlayer
+                {
+                    IsOn = true,
+                    BatteryPercent = 80,
+                    IsHeadphonesConnected = true
+                };
+
+                player.AddTrack(t1);
+                player.AddTrack(t2);
+
+                Console.WriteLine($"Статус: {player.Status}");
+                Console.WriteLine($"Количество треков в плеере: {player.TracksCount}");
+
+                Console.Write("Хотите включить музыку? ");
+                answer3 = Console.ReadLine();
+
+                if (answer3 == "да" || answer3 == "д")
+                {
+                    player.PlayRandom();
+                }
+                else Console.WriteLine("Музыка не включена");
+
+            }
+            else Console.WriteLine("Наушники не подключены, плеер не готов к работе");
+
+        }
+        else Console.WriteLine("Плеер не включен");
+
+        //удаление музыки
+        Console.Write("Вы хотите удалить музыку? ");
+        answer6 = Console.ReadLine();
+        if (answer6 == "да" || answer6 == "д")
+        {
+            for (int i = 0; i < player.TracksCount; i++)
+            {
+                Console.WriteLine($"{i+1}.{player.Tracks[i].GetInfo()}");
+            }
+            Console.Write("Какую песню вы хотите удалить? ");
+            answer7 = Console.ReadLine();
+
+            if(int.TryParse(answer7, out int num))
+            {
+                int index = num - 1;
+
+                if (index >=0 &&  index < player.TracksCount)
+                {
+                    var removedTrack = player.Tracks[index];
+                    player.RemoveTrack(removedTrack);
+
+                    Console.WriteLine($"Удален трек {num}: {removedTrack.Title}");
+                }
+            }
+            
+        }
+
+
+        //выключение музыки и плеера
+        Console.Write("Вы хотите выключить музыку? ");
+        answer4 = Console.ReadLine();
+        if (answer4 == "да" || answer4 == "д")
+        {
+            player.StopMusic();
+        }
+
+        Console.Write("Вы хотите выключить плеер? ");
+        answer5 = Console.ReadLine();
+        if (answer5 == "да" || answer5 == "д")
+        {
+            player.TurnOff();
+        }
+    }
+}
+class MusicPlayer 
+{
+    public string Model { get; } = "Какая-то очень крутая модель";
+    public bool IsOn;
+    public int _batteryPercent;
+    public bool IsPlay { get; set; } = false;
+    public bool IsHeadphonesConnected { get; set; }
+    public int BatteryPercent 
+    {
+        get => _batteryPercent;
+        set => _batteryPercent = value;
+    }
+    public List<Track> _tracks = new();
+    public List<Track> Tracks => _tracks;
+
+    public int TracksCount 
+    {
+        get
+        {
+            return _tracks.Count;
+        }
+    }
+
+    public void AddTrack(Track track) => _tracks.Add(track);
+    public void RemoveTrack(Track track) => _tracks.Remove(track);
+
+    public void StopMusic()
+    {
+        if (!IsPlay) Console.WriteLine("Музыка и так не играет");
+        IsPlay = false;
+        Console.WriteLine("Музыка выключена");
+    }
+
+    public void TurnOff()
+    {
+        IsPlay = false;
+        IsOn = false;
+        Console.WriteLine("Плеер выключен");
+    }
+    public Track? PlayRandom()
+    {
+        if (_tracks.Count == 0)
+        {
+            Console.WriteLine("У вас пока нет музыки");
+            return null;
+        }
+
+        var rnd = new Random();
+        int id = rnd.Next(_tracks.Count);
+        var selected = _tracks[id];
+        IsPlay = true;
+        Console.WriteLine($"Случайный трек: {selected.GetInfo()}");
+        return selected;
+    }
+
+    public string Status
+    {
+        get
+        {
+            if (!IsOn)
+                return "Плеер выключен";
+            if (BatteryPercent < 0 || BatteryPercent == 0)
+                return "Плеер разряжен";
+            if (!IsHeadphonesConnected)
+                return "Подключите наушники!";
+            if (!IsPlay)
+                return "Музыка не включена";
+            return "Плеер готов к работе";
+        }
+    }
+
+
+}
+
+
+interface ITrack
+{
+    string Title { get; set; }
+    double TimeOfTrack { get; set; }
+    string Author { get; set; }
+    string GetInfo();
+
+}
+
+public class Track : ITrack
+{
+    public string Title { get; set; }
+    public double TimeOfTrack { get; set; }
+    public string Format { get; set; } = "mp3";
+    public string Author { get; set; }
+    public string Album { get; set; }
+    public string Cover { get; set; } = "";
+    public virtual string GetInfo()
+    {
+        return $"{Title}, {TimeOfTrack}, {Author}, {Album}, {Format}";
+    }
+}
+
+public class LocalTrack : Track
+{
+    public string FilePath { get; set; }
+
+    public override string GetInfo()
+    {
+        return $"Путь к файлу: {FilePath}, {base.GetInfo()}";
+    }
+}
