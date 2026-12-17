@@ -1,0 +1,651 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+namespace MeteoArchive
+{
+    internal class Program
+    {
+        private static void Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            Console.InputEncoding = Encoding.UTF8;
+
+            WeatherJournal journal = WeatherJournal.CreateDemo();
+
+            while (true)
+            {
+                PrintMenu();
+                string choice = Console.ReadLine();
+                Console.WriteLine();
+
+                try
+                {
+                    switch (choice)
+                    {
+                        case "1": ShowJournal(journal); break;
+                        case "2": journal = LoadCsv(); break;
+                        case "3": journal = WeatherJournal.CreateDemo(); Console.WriteLine("Демонстрационные данные восстановлены."); break;
+                        case "4": ShowDangerousFrosts(journal); break;
+                        case "5": ShowStorms(journal); break;
+                        case "6": ShowSortedByStationAndDate(journal); break;
+                        case "7": ShowSortedByTemperature(journal); break;
+                        case "8": LinearSearch(journal); break;
+                        case "9": BinarySearch(journal); break;
+                        case "10": ShowSumPrecipitation(journal); break;
+                        case "11": ShowSumPrecipitationRecursive(journal); break;
+                        case "12": ShowHistogram(journal); break;
+                        case "13": SaveReport(journal); break;
+                        case "0": Console.WriteLine("Выход."); return;
+                        default: Console.WriteLine("Неизвестный пункт меню. Попробуйте снова."); break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Ошибка выполнения: {ex.Message}");
+                }
+
+                Console.WriteLine();
+                Console.WriteLine("Нажмите Enter для продолжения...");
+                Console.ReadLine();
+            }
+        }
+
+        private static void PrintMenu()
+        {
+            Console.WriteLine("=== МЕТЕОАРХИВ ===");
+            Console.WriteLine("1. Показать журнал");
+            Console.WriteLine("2. Загрузить CSV");
+            Console.WriteLine("3. Вернуть демонстрационные данные");
+            Console.WriteLine("4. Найти опасные морозы");
+            Console.WriteLine("5. Найти штормы");
+            Console.WriteLine("6. Сортировать по станции и дате");
+            Console.WriteLine("7. Сортировать по температуре");
+            Console.WriteLine("8. Линейный поиск по станции");
+            Console.WriteLine("9. Бинарный поиск по температуре");
+            Console.WriteLine("10. Сумма осадков");
+            Console.WriteLine("11. Сумма осадков рекурсивно");
+            Console.WriteLine("12. Температурная гистограмма");
+            Console.WriteLine("13. Сохранить отчёт");
+            Console.WriteLine("0. Выход");
+            Console.Write("Выберите действие: ");
+        }
+
+        private static void ShowJournal(WeatherJournal journal)
+        {
+            if (journal.GetCount() == 0)
+            {
+                Console.WriteLine("Журнал пуст.");
+                return;
+            }
+            Console.Write(WeatherAnalytics.FormatTable(journal));
+        }
+
+        private static WeatherJournal LoadCsv()
+        {
+            Console.Write("Введите путь к CSV-файлу: ");
+            string path = Console.ReadLine();
+
+            var journal = WeatherCsvLoader.LoadFromFile(path, out List<string> errors);
+
+            if (errors.Count > 0)
+            {
+                Console.WriteLine("Обнаружены ошибки при загрузке:");
+                foreach (var err in errors)
+                    Console.WriteLine("  " + err);
+            }
+
+            Console.WriteLine($"Загружено наблюдений: {journal.GetCount()}");
+            return journal;
+        }
+
+        private static void ShowDangerousFrosts(WeatherJournal journal)
+        {
+            var list = WeatherAnalytics.FindDangerousFrosts(journal);
+            if (list.Count == 0)
+            {
+                Console.WriteLine("Опасных морозов (<= -25 °C) не найдено.");
+                return;
+            }
+            Console.Write(WeatherAnalytics.FormatTable(list));
+        }
+
+        private static void ShowStorms(WeatherJournal journal)
+        {
+            var list = WeatherAnalytics.FindStorms(journal);
+            if (list.Count == 0)
+            {
+                Console.WriteLine("Штормов не найдено.");
+                return;
+            }
+            Console.Write(WeatherAnalytics.FormatTable(list));
+        }
+
+        private static void ShowSortedByStationAndDate(WeatherJournal journal)
+        {
+            var sorted = WeatherAnalytics.SortByStationAndDate(journal);
+            Console.Write(WeatherAnalytics.FormatTable(sorted));
+        }
+
+        private static void ShowSortedByTemperature(WeatherJournal journal)
+        {
+            var sorted = WeatherAnalytics.SortByTemperature(journal);
+            Console.Write(WeatherAnalytics.FormatTable(sorted));
+        }
+
+        private static void LinearSearch(WeatherJournal journal)
+        {
+            Console.Write("Введите название станции: ");
+            string station = Console.ReadLine();
+
+            var found = WeatherAnalytics.LinearSearchByStation(journal, station);
+            if (found.Count == 0)
+            {
+                Console.WriteLine($"Наблюдения для станции '{station}' не найдены.");
+                return;
+            }
+            Console.Write(WeatherAnalytics.FormatTable(found));
+        }
+
+        private static void BinarySearch(WeatherJournal journal)
+        {
+            Console.Write("Введите температуру для поиска: ");
+            if (!int.TryParse(Console.ReadLine(), out int target))
+            {
+                Console.WriteLine("Некорректная температура.");
+                return;
+            }
+
+            var found = WeatherAnalytics.BinarySearchByTemperature(journal, target);
+            if (found == null)
+            {
+                Console.WriteLine($"Наблюдение с температурой {target} не найдено.");
+                return;
+            }
+
+            Console.WriteLine("Найдено наблюдение:");
+            var list = new List<WeatherObservation> { found };
+            Console.Write(WeatherAnalytics.FormatTable(list));
+        }
+
+        private static void ShowSumPrecipitation(WeatherJournal journal)
+        {
+            int sum = WeatherAnalytics.SumPrecipitation(journal);
+            Console.WriteLine($"Сумма осадков (обычный способ): {sum}");
+        }
+
+        private static void ShowSumPrecipitationRecursive(WeatherJournal journal)
+        {
+            int sum = WeatherAnalytics.SumPrecipitationRecursive(journal);
+            Console.WriteLine($"Сумма осадков (рекурсивный способ): {sum}");
+        }
+
+        private static void ShowHistogram(WeatherJournal journal)
+        {
+            Console.Write(WeatherAnalytics.BuildHistogram(journal));
+        }
+
+        private static void SaveReport(WeatherJournal journal)
+        {
+            string path = WeatherReport.SaveReport(journal);
+            Console.WriteLine($"Отчёт сохранён: {path}");
+        }
+    }
+
+    public class WeatherObservation
+    {
+        private DateTime _date;
+        private string _station;
+        private int _temperature;
+        private int _precipitation;
+        private string _phenomenon;
+
+        public WeatherObservation(DateTime date, string station, int temperature, int precipitation, string phenomenon)
+        {
+            _date = date;
+            _station = station;
+            _temperature = temperature;
+            _precipitation = precipitation;
+            _phenomenon = phenomenon;
+        }
+
+        public DateTime GetDate() => _date;
+        public string GetStation() => _station;
+        public int GetTemperature() => _temperature;
+        public int GetPrecipitation() => _precipitation;
+        public string GetPhenomenon() => _phenomenon;
+
+        public override string ToString()
+        {
+            return $"{_date:yyyy-MM-dd} | {_station} | {_temperature} | {_precipitation} | {_phenomenon}";
+        }
+    }
+
+    public class WeatherJournal : IEnumerable<WeatherObservation>
+    {
+        private List<WeatherObservation> _observations;
+
+        public WeatherJournal()
+        {
+            _observations = new List<WeatherObservation>();
+        }
+
+        public int GetCount() => _observations.Count;
+
+        public void Add(WeatherObservation observation)
+        {
+            if (observation == null)
+                throw new ArgumentNullException(nameof(observation));
+            _observations.Add(observation);
+        }
+
+        public void Clear()
+        {
+            _observations.Clear();
+        }
+
+        public WeatherObservation GetAt(int index) => _observations[index];
+
+        public List<WeatherObservation> GetCopy()
+        {
+            return new List<WeatherObservation>(_observations);
+        }
+
+        public IEnumerator<WeatherObservation> GetEnumerator()
+        {
+            return _observations.GetEnumerator();
+        }
+
+        IEnumerator IEnumerable.GetEnumerator()
+        {
+            return GetEnumerator();
+        }
+
+        public static WeatherJournal CreateDemo()
+        {
+            string[] demoLines =
+            {
+                "2024-01-10;Москва;-18;2;Снег",
+                "2024-01-10;Санкт-Петербург;-12;5;Дождь",
+                "2024-01-11;Москва;-27;0;Мороз",
+                "2024-01-11;Новосибирск;-31;1;Мороз",
+                "2024-01-12;Санкт-Петербург;-5;8;Шторм",
+                "2024-01-12;Новосибирск;-20;3;Снег",
+                "2024-01-13;Москва;-8;0;Ясно",
+                "2024-01-13;Санкт-Петербург;-3;12;Шторм",
+                "2024-01-14;Новосибирск;-25;2;Мороз",
+                "2024-01-14;Москва;-15;4;Снег"
+            };
+
+            var journal = new WeatherJournal();
+            foreach (var line in demoLines)
+            {
+                var obs = WeatherCsvLoader.ParseLine(line, 0, out string error);
+                if (obs != null)
+                    journal.Add(obs);
+            }
+            return journal;
+        }
+    }
+
+    public static class WeatherCsvLoader
+    {
+        private static readonly HashSet<string> AllowedPhenomena = new HashSet<string>
+        {
+            "Ясно", "Снег", "Дождь", "Мороз", "Шторм"
+        };
+
+        public static bool IsAllowedPhenomenon(string phenomenon)
+        {
+            return AllowedPhenomena.Contains(phenomenon);
+        }
+
+        public static WeatherObservation ParseLine(string line, int lineNumber, out string error)
+        {
+            error = null;
+
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                error = $"Строка {lineNumber}: пустая строка.";
+                return null;
+            }
+
+            string[] parts = line.Split(';');
+            if (parts.Length != 5)
+            {
+                error = $"Строка {lineNumber}: ожидается 5 полей, получено {parts.Length}.";
+                return null;
+            }
+
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (string.IsNullOrWhiteSpace(parts[i]))
+                {
+                    error = $"Строка {lineNumber}: поле {i + 1} пустое.";
+                    return null;
+                }
+            }
+
+            if (!DateTime.TryParseExact(parts[0].Trim(), "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime date))
+            {
+                error = $"Строка {lineNumber}: некорректная дата '{parts[0]}'. Ожидается yyyy-MM-dd.";
+                return null;
+            }
+
+            string station = parts[1].Trim();
+
+            if (!int.TryParse(parts[2].Trim(), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out int temperature))
+            {
+                error = $"Строка {lineNumber}: температура не является целым числом '{parts[2]}'.";
+                return null;
+            }
+
+            if (!int.TryParse(parts[3].Trim(), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out int precipitation))
+            {
+                error = $"Строка {lineNumber}: осадки не являются целым числом '{parts[3]}'.";
+                return null;
+            }
+
+            string phenomenon = parts[4].Trim();
+            if (!IsAllowedPhenomenon(phenomenon))
+            {
+                error = $"Строка {lineNumber}: недопустимое явление '{phenomenon}'. " +
+                        "Разрешены: Ясно, Снег, Дождь, Мороз, Шторм.";
+                return null;
+            }
+
+            return new WeatherObservation(date, station, temperature, precipitation, phenomenon);
+        }
+
+        public static WeatherJournal LoadFromFile(string path, out List<string> errors)
+        {
+            errors = new List<string>();
+            var journal = new WeatherJournal();
+
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                errors.Add("Путь к файлу не задан.");
+                return journal;
+            }
+
+            if (!File.Exists(path))
+            {
+                errors.Add($"Файл не найден: {path}");
+                return journal;
+            }
+
+            string[] lines;
+            try
+            {
+                lines = File.ReadAllLines(path);
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"Ошибка чтения файла: {ex.Message}");
+                return journal;
+            }
+
+            int loaded = 0;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                var obs = ParseLine(line, i + 1, out string error);
+                if (obs != null)
+                {
+                    journal.Add(obs);
+                    loaded++;
+                }
+                else
+                {
+                    errors.Add(error);
+                }
+            }
+
+            if (loaded == 0 && errors.Count == 0)
+                errors.Add("Файл не содержит корректных строк.");
+
+            return journal;
+        }
+    }
+
+    public static class WeatherAnalytics
+    {
+        public static List<WeatherObservation> SortByStationAndDate(WeatherJournal journal)
+        {
+            var list = journal.GetCopy();
+            list.Sort((a, b) =>
+            {
+                int cmp = string.Compare(a.GetStation(), b.GetStation(), StringComparison.Ordinal);
+                if (cmp != 0) return cmp;
+                return a.GetDate().CompareTo(b.GetDate());
+            });
+            return list;
+        }
+
+        public static List<WeatherObservation> SortByTemperature(WeatherJournal journal)
+        {
+            var list = journal.GetCopy();
+            list.Sort((a, b) => a.GetTemperature().CompareTo(b.GetTemperature()));
+            return list;
+        }
+
+        public static List<WeatherObservation> FindDangerousFrosts(WeatherJournal journal)
+        {
+            var result = new List<WeatherObservation>();
+            foreach (var obs in journal)
+            {
+                if (obs.GetTemperature() <= -25)
+                    result.Add(obs);
+            }
+            return result;
+        }
+
+        public static List<WeatherObservation> FindStorms(WeatherJournal journal)
+        {
+            var result = new List<WeatherObservation>();
+            foreach (var obs in journal)
+            {
+                if (obs.GetPhenomenon() == "Шторм")
+                    result.Add(obs);
+            }
+            return result;
+        }
+
+        public static List<WeatherObservation> LinearSearchByStation(WeatherJournal journal, string station)
+        {
+            var result = new List<WeatherObservation>();
+            if (station == null) return result;
+
+            foreach (var obs in journal)
+            {
+                if (string.Equals(obs.GetStation(), station, StringComparison.OrdinalIgnoreCase))
+                    result.Add(obs);
+            }
+            return result;
+        }
+
+        public static WeatherObservation BinarySearchByTemperature(WeatherJournal journal, int target)
+        {
+            var sorted = SortByTemperature(journal);
+            if (sorted.Count == 0) return null;
+
+            int left = 0;
+            int right = sorted.Count - 1;
+
+            while (left <= right)
+            {
+                int mid = left + (right - left) / 2;
+                int midTemp = sorted[mid].GetTemperature();
+
+                if (midTemp == target)
+                    return sorted[mid];
+                if (midTemp < target)
+                    left = mid + 1;
+                else
+                    right = mid - 1;
+            }
+
+            return null;
+        }
+
+        public static int SumPrecipitation(WeatherJournal journal)
+        {
+            int sum = 0;
+            foreach (var obs in journal)
+                sum += obs.GetPrecipitation();
+            return sum;
+        }
+
+        public static int SumPrecipitationRecursive(WeatherJournal journal)
+        {
+            var list = journal.GetCopy();
+            return SumRecursive(list, 0);
+        }
+
+        private static int SumRecursive(List<WeatherObservation> list, int index)
+        {
+            if (index >= list.Count)
+                return 0;
+            return list[index].GetPrecipitation() + SumRecursive(list, index + 1);
+        }
+
+        public static string BuildHistogram(WeatherJournal journal)
+        {
+            int leMinus30 = 0;
+            int minus29To20 = 0;
+            int minus19To10 = 0;
+            int minus9To0 = 0;
+            int greater0 = 0;
+
+            foreach (var obs in journal)
+            {
+                int t = obs.GetTemperature();
+                if (t <= -30) leMinus30++;
+                else if (t <= -20) minus29To20++;
+                else if (t <= -10) minus19To10++;
+                else if (t <= 0) minus9To0++;
+                else greater0++;
+            }
+
+            var sb = new StringBuilder();
+            AppendHistogramRow(sb, "<= -30", leMinus30);
+            AppendHistogramRow(sb, "-29..-20", minus29To20);
+            AppendHistogramRow(sb, "-19..-10", minus19To10);
+            AppendHistogramRow(sb, "-9..0", minus9To0);
+            AppendHistogramRow(sb, "> 0", greater0);
+            return sb.ToString();
+        }
+
+        private static void AppendHistogramRow(StringBuilder sb, string label, int count)
+        {
+            sb.Append(label);
+            sb.Append(": ");
+            sb.Append('#', count);
+            sb.Append(" (");
+            sb.Append(count);
+            sb.AppendLine(")");
+        }
+
+        public static string FormatTable(WeatherJournal journal)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("Дата       | Станция           | Темп | Осадки | Явление");
+            sb.AppendLine("---------------------------------------------------------");
+
+            foreach (var obs in journal)
+            {
+                sb.AppendLine(string.Format(
+                    "{0:yyyy-MM-dd} | {1,-17} | {2,-4} | {3,-6} | {4}",
+                    obs.GetDate(),
+                    obs.GetStation(),
+                    obs.GetTemperature(),
+                    obs.GetPrecipitation(),
+                    obs.GetPhenomenon()));
+            }
+
+            return sb.ToString();
+        }
+
+        public static string FormatTable(List<WeatherObservation> list)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("Дата       | Станция           | Темп | Осадки | Явление");
+            sb.AppendLine("---------------------------------------------------------");
+
+            foreach (var obs in list)
+            {
+                sb.AppendLine(string.Format(
+                    "{0:yyyy-MM-dd} | {1,-17} | {2,-4} | {3,-6} | {4}",
+                    obs.GetDate(),
+                    obs.GetStation(),
+                    obs.GetTemperature(),
+                    obs.GetPrecipitation(),
+                    obs.GetPhenomenon()));
+            }
+
+            return sb.ToString();
+        }
+    }
+
+    public static class WeatherReport
+    {
+        public static string BuildReport(WeatherJournal journal)
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("МЕТЕОАРХИВ — ОТЧЁТ");
+            sb.AppendLine("==================");
+            sb.AppendLine();
+
+            sb.AppendLine("Журнал наблюдений:");
+            sb.AppendLine(WeatherAnalytics.FormatTable(journal));
+
+            sb.AppendLine("Опасные морозы (<= -25 °C):");
+            var frosts = WeatherAnalytics.FindDangerousFrosts(journal);
+            if (frosts.Count == 0)
+                sb.AppendLine("  (нет)");
+            else
+                sb.Append(WeatherAnalytics.FormatTable(frosts));
+            sb.AppendLine();
+
+            sb.AppendLine("Штормы:");
+            var storms = WeatherAnalytics.FindStorms(journal);
+            if (storms.Count == 0)
+                sb.AppendLine("  (нет)");
+            else
+                sb.Append(WeatherAnalytics.FormatTable(storms));
+            sb.AppendLine();
+
+            sb.AppendLine($"Сумма осадков (обычный способ): {WeatherAnalytics.SumPrecipitation(journal)}");
+            sb.AppendLine($"Сумма осадков (рекурсивный способ): {WeatherAnalytics.SumPrecipitationRecursive(journal)}");
+            sb.AppendLine();
+
+            sb.AppendLine("Температурная гистограмма:");
+            sb.Append(WeatherAnalytics.BuildHistogram(journal));
+
+            return sb.ToString();
+        }
+
+        public static string SaveReport(WeatherJournal journal)
+        {
+            string baseDir = AppContext.BaseDirectory;
+            string exportDir = Path.Combine(baseDir, "meteo_export");
+
+            if (!Directory.Exists(exportDir))
+                Directory.CreateDirectory(exportDir);
+
+            string filePath = Path.Combine(exportDir, "meteo_report.txt");
+            string content = BuildReport(journal);
+            File.WriteAllText(filePath, content, new UTF8Encoding(false));
+            return filePath;
+        }
+    }
+}
