@@ -1,0 +1,1138 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text;
+
+/* Доп. функции:
+   1.Поломка модуля
+     Шанс 30%, что рандомный включенный модуль сломается при метеоритном дожде
+   2.Ремонт модуля
+     -5 науки, модуль снова работает
+   3.Аварийное добавление кислорода
+     -20 энергии, +15 кислорода
+*/
+
+namespace Artemida
+{
+    public static class Program
+    {
+        public static int Main(string[] args)
+        {
+            try
+            {
+                if (args.Length == 0)
+                    return RunInteractive(20260309);
+
+                if (args.Length == 1 && args[0] == "--demo")
+                    return RunDemo();
+
+                if (args.Length == 2 && args[0] == "--seed")
+                {
+                    int seed;
+                    if (!int.TryParse(args[1], out seed))
+                    {
+                        Console.WriteLine("Ошибка: seed должен быть целым числом.");
+                        Environment.ExitCode = 1;
+                        return 1;
+                    }
+                    return RunInteractive(seed);
+                }
+
+                Console.WriteLine("Ошибка: неизвестные аргументы. Используйте: dotnet run | dotnet run -- --seed <число> | dotnet run -- --demo");
+                Environment.ExitCode = 1;
+                return 1;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Критическая ошибка: " + ex.Message);
+                Environment.ExitCode = 1;
+                return 1;
+            }
+        }
+
+        private static Station BuildInitialStation()
+        {
+            var options = new MissionOptions
+            {
+                StationName = "Артемида",
+                CrewCount = 4,
+                Days = 5,
+                DustStormOnDayThree = true
+            };
+            options.Validate();
+
+            var bank = new ResourceBank();
+            var modules = new ModuleCollection();
+
+            modules.Add(ModuleFactory.Parse("Solar;Солнечное поле;4"));
+            modules.Add(ModuleFactory.Parse("Habitat;Жилой отсек"));
+            modules.Add(ModuleFactory.Parse("Greenhouse;Оранжерея"));
+            modules.Add(ModuleFactory.Parse("Laboratory;Лаборатория"));
+
+            return new Station(options, bank, modules);
+        }
+
+        private static int RunDemo()
+        {
+            Station station = BuildInitialStation();
+
+            Console.WriteLine($"Станция: {station.Options.StationName}, экипаж: {station.Options.CrewCount}");
+
+            for (int day = 1; day <= station.Options.Days; day++)
+            {
+                station.AdvanceDay();
+                Console.WriteLine(
+                    $"День {day}: буря {station.IsDustStorm}; " +
+                    $"энергия {station.Resources.Energy}, кислород {station.Resources.Oxygen}, " +
+                    $"еда {station.Resources.Food}, наука {station.Resources.Research}");
+            }
+
+            StationModule[] arr = station.Modules.ToArray();
+
+            int linear = Algorithms.LinearSearchByName(arr, "Лаборатория");
+            Console.WriteLine($"Линейный поиск Лаборатория: {linear}");
+
+            StationModule[] byName = station.Modules.ToArray();
+            Array.Sort(byName);
+            Console.WriteLine("Модули по имени:");
+            foreach (StationModule m in byName)
+                Console.WriteLine(m.ToString());
+
+            StationModule[] sortedByName = station.Modules.ToArray();
+            Algorithms.QuickSortByName(sortedByName, 0, sortedByName.Length - 1);
+            int binary = Algorithms.BinarySearchByName(sortedByName, "Лаборатория");
+            Console.WriteLine($"Бинарный поиск Лаборатория: {binary}");
+
+            StationModule[] quickSorted = station.Modules.ToArray();
+            Algorithms.QuickSortByName(quickSorted, 0, quickSorted.Length - 1);
+            bool same = true;
+            for (int i = 0; i < byName.Length; i++)
+            {
+                if (!string.Equals(byName[i].Name, quickSorted[i].Name, StringComparison.Ordinal))
+                {
+                    same = false;
+                    break;
+                }
+            }
+            Console.WriteLine($"QuickSort совпал: {same}");
+
+            int onlineCount = 0;
+            foreach (StationModule m in station.Modules)
+                if (m.IsOnline) onlineCount++;
+            Console.WriteLine($"Онлайн: {onlineCount} / {station.Modules.Count}");
+
+            Console.WriteLine($"Онлайн через расширение: {station.Modules.CountOnline()}");
+
+            StationModule[] byKind = station.Modules.ToArray();
+            Array.Sort(byKind, new ModuleKindComparer());
+            Console.WriteLine($"Первый по типу: {byKind[0].Name}");
+
+            string savedName = MissionStorage.Save(station);
+            Console.WriteLine($"Снимок сохранён: {savedName}");
+            Console.WriteLine($"Создано станций: {Station.CreatedStations}");
+
+            return 0;
+        }
+
+        private static int RunInteractive(int seed)
+        {
+            Station station = BuildInitialStation();
+            var director = new GameEventDirector(seed);
+            var game = new MissionGame(station, director);
+            var processor = new GameCommandProcessor(game);
+
+            Console.WriteLine($"Станция {station.Options.StationName} готова. Seed: {seed}. Введите help / помощь.");
+
+            while (true)
+            {
+                Console.Write("> ");
+                string? line = Console.ReadLine();
+
+                if (line == null)
+                {
+                    Console.WriteLine("Ввод завершён. Выход.");
+                    if (game.PlayerExitedEarly || game.IsFinished)
+                        Console.WriteLine(game.GetFinishMessage());
+                    else
+                        Console.WriteLine($"Досрочный выход. Потенциальный счёт: {station.Score}");
+                    return 0;
+                }
+
+                string response = processor.Execute(line);
+                Console.WriteLine(response);
+
+                if (game.IsExitCommand(line))
+                {
+                    if (!game.IsFinished)
+                        game.MarkEarlyExit();
+                    Console.WriteLine($"Итоговый счёт: {station.Score}");
+                    return 0;
+                }
+
+                if (game.IsFinished)
+                {
+                    Console.WriteLine(game.GetFinishMessage());
+                    return 0;
+                }
+            }
+        }
+    }
+
+    public class MissionOptions
+    {
+        public required string StationName { get; init; }
+        public int CrewCount { get; init; } = 4;
+        public int Days { get; init; } = 5;
+        public bool DustStormOnDayThree { get; init; } = true;
+
+        public void Validate()
+        {
+            if (string.IsNullOrWhiteSpace(StationName))
+                throw new ArgumentException("Имя станции не может быть пустым.");
+            if (CrewCount < 1 || CrewCount > 20)
+                throw new ArgumentException("Экипаж должен быть от 1 до 20 человек.");
+            if (Days < 1 || Days > 30)
+                throw new ArgumentException("Число дней должно быть от 1 до 30.");
+        }
+    }
+
+    public class ResourceBank
+    {
+        public const int MaxEnergy = 200;
+        public const int MaxOxygen = 200;
+        public const int MaxFood = 200;
+        public const int MaxResearch = 200;
+
+        public int Energy { get; private set; } = 120;
+        public int Oxygen { get; private set; } = 100;
+        public int Food { get; private set; } = 60;
+        public int Research { get; private set; } = 0;
+
+        public void AddEnergy(int amount)
+        {
+            if (amount < 0) throw new ArgumentException("Нельзя добавить отрицательную энергию.");
+            Energy = Math.Min(MaxEnergy, Energy + amount);
+        }
+
+        public void ConsumeEnergy(int amount)
+        {
+            if (amount < 0) throw new ArgumentException("Нельзя списать отрицательную энергию.");
+            Energy = Math.Max(0, Energy - amount);
+        }
+
+        public void ConsumeLifeSupport(int oxygen, int food)
+        {
+            if (oxygen < 0 || food < 0) throw new ArgumentException("Расход не может быть отрицательным.");
+            Oxygen = Math.Max(0, Oxygen - oxygen);
+            Food = Math.Max(0, Food - food);
+        }
+
+        public void AddLifeSupport(int oxygen, int food)
+        {
+            if (oxygen < 0 || food < 0) throw new ArgumentException("Пополнение не может быть отрицательным.");
+            Oxygen = Math.Min(MaxOxygen, Oxygen + oxygen);
+            Food = Math.Min(MaxFood, Food + food);
+        }
+
+        public void AddResearch(int amount)
+        {
+            if (amount < 0) throw new ArgumentException("Наука не может быть отрицательной.");
+            Research = Math.Min(MaxResearch, Research + amount);
+        }
+
+        public void ConsumeResearch(int amount)
+        {
+            if (amount < 0) throw new ArgumentException("Списание науки не может быть отрицательным.");
+            if (amount > Research)
+                throw new InvalidOperationException($"Недостаточно науки: нужно {amount}, доступно {Research}");
+            Research -= amount;
+        }
+
+        public void ConsumeOxygen(int amount)
+        {
+            if (amount < 0) throw new ArgumentException("Расход кислорода не может быть отрицательным.");
+            Oxygen = Math.Max(0, Oxygen - amount);
+        }
+    }
+
+    public enum ModuleKind
+    {
+        Energy,
+        LifeSupport,
+        Greenhouse,
+        Science
+    }
+
+    public abstract class StationModule : IComparable<StationModule>
+    {
+        public string Name { get; protected set; }
+        public bool IsOnline { get; protected set; } = true;
+        public bool IsBroken { get; private set; } = false;
+
+        public abstract ModuleKind Kind { get; }
+        public virtual int EnergyUse => 0;
+        public virtual int EnergyProduce => 0;
+
+        protected StationModule(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                throw new ArgumentException("Имя модуля не может быть пустым.");
+            Name = name;
+        }
+
+        public virtual void TurnOn()
+        {
+            if (IsBroken)
+                throw new InvalidOperationException($"Модуль {Name} сломан. Сначала выполните repair {Name}.");
+            IsOnline = true;
+        }
+
+        public virtual void TurnOff() => IsOnline = false;
+
+        public void Break()
+        {
+            IsBroken = true;
+            IsOnline = false;
+        }
+
+        public void Repair()
+        {
+            IsBroken = false;
+            IsOnline = true;
+        }
+
+        public abstract void RunDay(ResourceBank bank);
+
+        public int CompareTo(StationModule? other)
+        {
+            if (other is null) return 1;
+            return string.Compare(Name, other.Name, StringComparison.Ordinal);
+        }
+
+        public override string ToString()
+        {
+            return $"{Name}: {Kind}, онлайн {IsOnline}, потребление {EnergyUse}";
+        }
+    }
+    public class SolarArray : StationModule
+    {
+        public int Panels { get; }
+
+        public SolarArray(string name, int panels) : base(name)
+        {
+            if (panels < 1 || panels > 100)
+                throw new ArgumentException("Число панелей должно быть от 1 до 100.");
+            Panels = panels;
+        }
+
+        public override ModuleKind Kind => ModuleKind.Energy;
+        public override int EnergyUse => 0;
+        public override int EnergyProduce => Panels * 10;
+
+        public override void RunDay(ResourceBank bank)
+        {
+            if (!IsOnline || IsBroken) return;
+            bank.AddEnergy(Panels * 10);
+        }
+
+        public override string ToString()
+        {
+            return $"{Name}: {Kind}, онлайн {IsOnline}, потребление {EnergyUse}, панелей {Panels}, выработка {EnergyProduce}";
+        }
+    }
+    public class HabitatModule : StationModule
+    {
+        public HabitatModule(string name) : base(name) { }
+
+        public override ModuleKind Kind => ModuleKind.LifeSupport;
+        public override int EnergyUse => 15;
+
+        public override void RunDay(ResourceBank bank)
+        {
+            if (!IsOnline || IsBroken) return;
+            bank.ConsumeEnergy(EnergyUse);
+            bank.AddLifeSupport(2, 0);
+        }
+    }
+    public class GreenhouseModule : StationModule
+    {
+        public GreenhouseModule(string name) : base(name) { }
+
+        public override ModuleKind Kind => ModuleKind.Greenhouse;
+        public override int EnergyUse => 10;
+
+        public override void RunDay(ResourceBank bank)
+        {
+            if (!IsOnline || IsBroken) return;
+            bank.ConsumeEnergy(EnergyUse);
+            bank.AddLifeSupport(0, 8);
+        }
+    }
+    public class LaboratoryModule : StationModule
+    {
+        public LaboratoryModule(string name) : base(name) { }
+
+        public override ModuleKind Kind => ModuleKind.Science;
+        public override int EnergyUse => 20;
+
+        public override void RunDay(ResourceBank bank)
+        {
+            if (!IsOnline || IsBroken) return;
+            bank.ConsumeEnergy(EnergyUse);
+            bank.AddResearch(3);
+        }
+    }
+    public class ModuleCollection : IEnumerable<StationModule>
+    {
+        private readonly List<StationModule> _modules = new List<StationModule>();
+
+        public int Count => _modules.Count;
+
+        public void Add(StationModule module)
+        {
+            if (module is null)
+                throw new ArgumentNullException(nameof(module), "Модуль не может быть null.");
+
+            foreach (StationModule existing in _modules)
+            {
+                if (string.Equals(existing.Name, module.Name, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"Модуль с именем '{module.Name}' уже существует.");
+            }
+            _modules.Add(module);
+        }
+
+        public StationModule[] ToArray()
+        {
+            return _modules.ToArray();
+        }
+
+        public IEnumerator<StationModule> GetEnumerator()
+        {
+            foreach (StationModule m in _modules)
+                yield return m;
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    public static class ModuleFactory
+    {
+        public static StationModule Parse(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+                throw new FormatException("Строка модуля пустая.");
+
+            string[] parts = line.Split(';');
+            if (parts.Length < 2 || parts.Length > 3)
+                throw new FormatException($"Ожидается 'Тип;Имя' или 'Тип;Имя;число', получено: {line}");
+
+            string type = parts[0].Trim();
+            string name = parts[1].Trim();
+
+            if (string.Equals(type, "Solar", StringComparison.OrdinalIgnoreCase))
+            {
+                int panels = parts.Length == 3 ? int.Parse(parts[2].Trim()) : 4;
+                return new SolarArray(name, panels);
+            }
+            if (string.Equals(type, "Habitat", StringComparison.OrdinalIgnoreCase))
+                return new HabitatModule(name);
+            if (string.Equals(type, "Greenhouse", StringComparison.OrdinalIgnoreCase))
+                return new GreenhouseModule(name);
+            if (string.Equals(type, "Laboratory", StringComparison.OrdinalIgnoreCase))
+                return new LaboratoryModule(name);
+
+            throw new FormatException($"Неизвестный тип модуля: {type}");
+        }
+    }
+    public class Station
+    {
+        public static int CreatedStations { get; private set; }
+
+        public MissionOptions Options { get; }
+        public ResourceBank Resources { get; }
+        public ModuleCollection Modules { get; }
+        public int Day { get; private set; } = 1;
+
+        private readonly List<string> _eventLog = new List<string>();
+        public IEnumerable<string> EventLog => _eventLog;
+
+        public bool IsDustStorm { get; private set; }
+
+        public bool Emergency =>
+            Resources.Energy <= 0 || Resources.Oxygen <= 0 || Resources.Food <= 0;
+
+        public bool IsDefeat => Emergency;
+
+        public bool IsVictory => Day > Options.Days && !Emergency;
+
+        public string Status
+        {
+            get
+            {
+                if (IsDefeat) return "Авария";
+                if (IsVictory) return "Миссия выполнена";
+                if (Emergency) return "Критично";
+                return "Стабильно";
+            }
+        }
+
+        public int Score => Resources.Research * 10 + Resources.Energy + Resources.Oxygen + Resources.Food;
+
+        public Station(MissionOptions options, ResourceBank bank, ModuleCollection modules)
+        {
+            Options = options ?? throw new ArgumentNullException(nameof(options));
+            Resources = bank ?? throw new ArgumentNullException(nameof(bank));
+            Modules = modules ?? throw new ArgumentNullException(nameof(modules));
+            CreatedStations++;
+        }
+
+        public void AdvanceDay()
+        {
+            if (IsVictory || IsDefeat)
+                throw new InvalidOperationException("Миссия уже завершена.");
+
+            foreach (StationModule module in Modules)
+                module.RunDay(Resources);
+
+            Resources.ConsumeLifeSupport(Options.CrewCount * 2, Options.CrewCount * 1);
+
+            if (Options.DustStormOnDayThree && Day == 3)
+            {
+                IsDustStorm = true;
+                Resources.ConsumeEnergy(20);
+            }
+            else
+            {
+                IsDustStorm = false;
+            }
+
+            Day++;
+        }
+
+        public void ApplyEvent(string description, Action<ResourceBank> effect)
+        {
+            if (description is null) throw new ArgumentNullException(nameof(description));
+            effect(Resources);
+            _eventLog.Add($"День {Day - 1}: {description}");
+        }
+
+        public StationModule FindModule(string name)
+        {
+            foreach (StationModule m in Modules)
+            {
+                if (string.Equals(m.Name, name, StringComparison.Ordinal))
+                    return m;
+            }
+            return null;
+        }
+
+        public void BuildModule(StationModule module, int cost)
+        {
+            if (module is null) throw new ArgumentNullException(nameof(module));
+            if (cost < 0) throw new ArgumentException("Стоимость не может быть отрицательной.");
+            if (Resources.Research < cost)
+                throw new InvalidOperationException($"Недостаточно науки: нужно {cost}, доступно {Resources.Research}");
+
+            foreach (StationModule existing in Modules)
+            {
+                if (string.Equals(existing.Name, module.Name, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"Модуль с именем '{module.Name}' уже существует.");
+            }
+
+            Modules.Add(module);
+            Resources.ConsumeResearch(cost);
+        }
+
+        public bool TryEmergencyOxygen()
+        {
+            if (Resources.Energy < 20) return false;
+            Resources.ConsumeEnergy(20);
+            Resources.AddLifeSupport(15, 0);
+            _eventLog.Add($"День {Day}: Аварийный сброс кислорода: -20 энергии, +15 кислорода");
+            return true;
+        }
+    }
+    public class GameEventDirector
+    {
+        private readonly Random _random;
+
+        public GameEventDirector(int seed)
+        {
+            _random = new Random(seed);
+        }
+
+        public void GenerateAndApply(Station station)
+        {
+            int choice = _random.Next(0, 5);
+
+            if (choice == 0)
+            {
+                station.ApplyEvent("Спокойный день: дополнительных событий нет", bank => { });
+                return;
+            }
+
+            if (choice == 1)
+            {
+                station.ApplyEvent("Утечка кислорода: -8 кислорода",
+                    bank => bank.ConsumeOxygen(8));
+                return;
+            }
+
+            if (choice == 2)
+            {
+                station.ApplyEvent("Метеоритный дождь: -10 энергии",
+                    bank => bank.ConsumeEnergy(10));
+
+                if (_random.Next(0, 100) < 30)
+                {
+                    StationModule broken = PickRandomOnline(station);
+                    if (broken != null)
+                    {
+                        broken.Break();
+                        station.ApplyEvent($"Модуль {broken.Name} повреждён метеоритом",
+                            bank => { });
+                    }
+                }
+                return;
+            }
+
+            if (choice == 3)
+            {
+                station.ApplyEvent("Пополнение запасов: +10 кислорода и +10 еды",
+                    bank => bank.AddLifeSupport(10, 10));
+                return;
+            }
+
+            station.ApplyEvent("Исследовательская находка: +5 науки",
+                bank => bank.AddResearch(5));
+        }
+
+        private StationModule PickRandomOnline(Station station)
+        {
+            var online = new List<StationModule>();
+            foreach (StationModule m in station.Modules)
+            {
+                if (m.IsOnline && !m.IsBroken)
+                    online.Add(m);
+            }
+            if (online.Count == 0) return null;
+            return online[_random.Next(0, online.Count)];
+        }
+    }
+    public class MissionGame
+    {
+        public Station Station { get; }
+        public GameEventDirector Director { get; }
+        public bool PlayerExitedEarly { get; private set; }
+
+        public MissionGame(Station station, GameEventDirector director)
+        {
+            Station = station ?? throw new ArgumentNullException(nameof(station));
+            Director = director ?? throw new ArgumentNullException(nameof(director));
+        }
+
+        public bool IsFinished => Station.IsVictory || Station.IsDefeat || PlayerExitedEarly;
+
+        public bool IsExitCommand(string input)
+        {
+            if (string.IsNullOrWhiteSpace(input)) return false;
+            string trimmed = input.Trim().ToLowerInvariant();
+            return trimmed == "exit" || trimmed == "q" || trimmed == "выход" || trimmed == "в";
+        }
+
+        public string NextDay()
+        {
+            if (Station.IsVictory)
+                return "Ошибка: Миссия уже завершена (победа).";
+            if (Station.IsDefeat)
+                return "Ошибка: Миссия уже завершена (поражение).";
+
+            int dayNumber = Station.Day;
+
+            Station.AdvanceDay();
+            Director.GenerateAndApply(Station);
+
+            string stormAfter = Station.IsDustStorm.ToString();
+            string result =
+                $"День {dayNumber} завершён: буря {stormAfter}; " +
+                $"энергия {Station.Resources.Energy}, кислород {Station.Resources.Oxygen}, " +
+                $"еда {Station.Resources.Food}, наука {Station.Resources.Research}";
+
+            if (Station.IsDefeat)
+                result += Environment.NewLine + "Поражение: критический запас ресурса.";
+
+            if (Station.IsVictory)
+                result += Environment.NewLine + "Победа: все дни миссии завершены без аварии.";
+
+            return result;
+        }
+
+        public string GetFinishMessage()
+        {
+            if (PlayerExitedEarly)
+                return $"Досрочный выход игрока. Потенциальный счёт: {Station.Score}";
+            if (Station.IsVictory)
+                return $"Победа: все дни миссии завершены без аварии. Счёт: {Station.Score}";
+            if (Station.IsDefeat)
+                return $"Поражение: закончился критический ресурс. Счёт: {Station.Score}";
+            return "Миссия продолжается.";
+        }
+
+        public void MarkEarlyExit()
+        {
+            PlayerExitedEarly = true;
+        }
+    }
+    public static class Algorithms
+    {
+        public static int LinearSearchByName(StationModule[] modules, string name)
+        {
+            for (int i = 0; i < modules.Length; i++)
+            {
+                if (string.Equals(modules[i].Name, name, StringComparison.Ordinal))
+                    return i;
+            }
+            return -1;
+        }
+
+        public static int BinarySearchByName(StationModule[] sortedModules, string name)
+        {
+            int left = 0;
+            int right = sortedModules.Length - 1;
+            while (left <= right)
+            {
+                int mid = (left + right) / 2;
+                int cmp = string.Compare(sortedModules[mid].Name, name, StringComparison.Ordinal);
+                if (cmp == 0) return mid;
+                if (cmp < 0) left = mid + 1;
+                else right = mid - 1;
+            }
+            return -1;
+        }
+
+        public static void QuickSortByName(StationModule[] arr, int left, int right)
+        {
+            if (left >= right) return;
+
+            int pivot = Partition(arr, left, right);
+            QuickSortByName(arr, left, pivot - 1);
+            QuickSortByName(arr, pivot + 1, right);
+        }
+
+        private static int Partition(StationModule[] arr, int left, int right)
+        {
+            string pivot = arr[right].Name;
+            int i = left - 1;
+
+            for (int j = left; j < right; j++)
+            {
+                if (string.Compare(arr[j].Name, pivot, StringComparison.Ordinal) <= 0)
+                {
+                    i++;
+                    Swap(arr, i, j);
+                }
+            }
+            Swap(arr, i + 1, right);
+            return i + 1;
+        }
+
+        private static void Swap(StationModule[] arr, int a, int b)
+        {
+            StationModule temp = arr[a];
+            arr[a] = arr[b];
+            arr[b] = temp;
+        }
+    }
+    public static class ModuleExtensions
+    {
+        public static int CountOnline(this IEnumerable<StationModule> modules)
+        {
+            int count = 0;
+            foreach (StationModule m in modules)
+            {
+                if (m.IsOnline) count++;
+            }
+            return count;
+        }
+    }
+    public class ModuleKindComparer : IComparer<StationModule>
+    {
+        public int Compare(StationModule? x, StationModule? y)
+        {
+            if (x == null && y == null) return 0;
+            if (x == null) return -1;
+            if (y == null) return 1;
+
+            int kindCmp = x.Kind.CompareTo(y.Kind);
+            if (kindCmp != 0) return kindCmp;
+            return string.Compare(x.Name, y.Name, StringComparison.Ordinal);
+        }
+    }
+    public static class ReportBuilder
+    {
+        public static string Build(Station station)
+        {
+            if (station == null) throw new ArgumentNullException(nameof(station));
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"Станция: {station.Options.StationName}");
+            sb.AppendLine($"Экипаж: {station.Options.CrewCount}");
+            sb.AppendLine($"День: {station.Day} из {station.Options.Days}");
+            sb.AppendLine($"Ресурсы: энергия {station.Resources.Energy}, кислород {station.Resources.Oxygen}, " +
+                            $"еда {station.Resources.Food}, наука {station.Resources.Research}");
+            sb.AppendLine($"Буря: {station.IsDustStorm}");
+            sb.AppendLine($"Статус: {station.Status}");
+            sb.AppendLine($"Счёт: {station.Score}");
+
+            if (station.IsVictory) sb.AppendLine("Результат миссии: победа");
+            else if (station.IsDefeat) sb.AppendLine("Результат миссии: поражение");
+            else sb.AppendLine("Результат миссии: в процессе");
+
+            sb.AppendLine("Модули:");
+            foreach (StationModule m in station.Modules)
+            {
+                string broken = m.IsBroken ? " [СЛОМАН]" : "";
+                sb.AppendLine($"  {m}{broken}");
+            }
+
+            sb.AppendLine("Журнал событий:");
+            bool hasEvents = false;
+            foreach (string e in station.EventLog)
+            {
+                sb.AppendLine($"  {e}");
+                hasEvents = true;
+            }
+            if (!hasEvents)
+                sb.AppendLine("  (событий нет)");
+
+            return sb.ToString();
+        }
+    }
+    public static class MissionStorage
+    {
+        public static string Save(Station station)
+        {
+            if (station == null) throw new ArgumentNullException(nameof(station));
+
+            string workDir = Directory.GetCurrentDirectory();
+            string exportDir = Path.Combine(workDir, "mission_export");
+            Directory.CreateDirectory(exportDir);
+
+            string filePath = Path.Combine(exportDir, "station_snapshot.txt");
+            string report = ReportBuilder.Build(station);
+
+            File.WriteAllText(filePath, report);
+
+            var dirInfo = new DirectoryInfo(exportDir);
+            dirInfo.Refresh();
+
+            var fileInfo = new FileInfo(filePath);
+            fileInfo.Refresh();
+
+            if (!fileInfo.Exists || fileInfo.Length <= 0)
+                throw new IOException("Не удалось проверить сохранённый снимок.");
+
+            return fileInfo.Name;
+        }
+    }
+    public class GameCommandProcessor
+    {
+        private readonly MissionGame _game;
+
+        public GameCommandProcessor(MissionGame game)
+        {
+            _game = game ?? throw new ArgumentNullException(nameof(game));
+        }
+
+        public string Execute(string? input)
+        {
+            try
+            {
+                if (input == null)
+                    return "Ошибка: пустой ввод. Введите help / помощь.";
+
+                string trimmed = input.Trim();
+                if (trimmed.Length == 0)
+                    return "Ошибка: пустая строка. Введите help / помощь.";
+
+                string[] rawParts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                var tokens = new List<string>();
+                foreach (string p in rawParts)
+                    tokens.Add(p);
+
+                string first = Normalize(tokens[0]);
+
+                if (IsHelp(first)) return HelpText();
+                if (IsStatus(first)) return StatusText();
+                if (IsList(first)) return ListText();
+                if (IsNext(first)) return _game.NextDay();
+                if (IsReport(first)) return ReportBuilder.Build(_game.Station);
+                if (IsSave(first)) return SaveText();
+                if (IsExit(first)) return ExitText();
+
+                if (IsEmergency(first))
+                {
+                    bool ok = _game.Station.TryEmergencyOxygen();
+                    return ok
+                        ? "Аварийный сброс выполнен: -20 энергии, +15 кислорода."
+                        : "Ошибка: недостаточно энергии для аварийного сброса (нужно 20).";
+                }
+
+                if (IsOn(first))
+                    return HandleOnOff(tokens, true);
+                if (IsOff(first))
+                    return HandleOnOff(tokens, false);
+
+                if (IsRepair(first))
+                    return HandleRepair(tokens);
+
+                if (IsBuild(first) || ContainsBuildKeyword(tokens))
+                    return HandleBuild(tokens);
+
+                return "Неизвестная команда. Введите help / помощь.";
+            }
+            catch (ArgumentException ex) { return "Ошибка: " + ex.Message; }
+            catch (InvalidOperationException ex) { return "Ошибка: " + ex.Message; }
+            catch (FormatException ex) { return "Ошибка: " + ex.Message; }
+            catch (IOException ex) { return "Ошибка: " + ex.Message; }
+            catch (UnauthorizedAccessException ex) { return "Ошибка: " + ex.Message; }
+        }
+
+        private static string Normalize(string token)
+        {
+            return token.Trim().ToLowerInvariant();
+        }
+
+        private static bool IsHelp(string t) => t == "help" || t == "помощь" || t == "h" || t == "п";
+        private static bool IsStatus(string t) => t == "status" || t == "статус" || t == "st" || t == "с";
+        private static bool IsList(string t) => t == "list" || t == "список" || t == "l" || t == "л";
+        private static bool IsNext(string t) => t == "next" || t == "далее" || t == "n" || t == "д";
+        private static bool IsReport(string t) => t == "report" || t == "отчет" || t == "отчёт" || t == "r" || t == "о";
+        private static bool IsSave(string t) => t == "save" || t == "сохранить" || t == "s";
+        private static bool IsExit(string t) => t == "exit" || t == "выход" || t == "q" || t == "в";
+        private static bool IsOn(string t) => t == "on" || t == "вкл";
+        private static bool IsOff(string t) => t == "off" || t == "выкл";
+        private static bool IsRepair(string t) => t == "repair" || t == "починить" || t == "ремонт";
+        private static bool IsEmergency(string t) => t == "emergency" || t == "авария" || t == "сброс";
+
+        private static bool IsBuild(string t)
+        {
+            return t == "build" || t == "построить" || t == "b" || t == "пс";
+        }
+
+        private static bool ContainsBuildKeyword(List<string> tokens)
+        {
+            foreach (string tok in tokens)
+            {
+                string t = Normalize(tok);
+                if (IsBuild(t)) return true;
+            }
+            return false;
+        }
+
+        private static bool IsModuleType(string token)
+        {
+            string t = Normalize(token);
+            return t == "solar" || t == "солнечное" || t == "солнечноеполе"
+                || t == "habitat" || t == "жилой" || t == "жилойотсек"
+                || t == "greenhouse" || t == "оранжерея"
+                || t == "laboratory" || t == "лаборатория";
+        }
+
+        private string HelpText()
+        {
+            return
+                "Команды:\n" +
+                "  help / помощь          — эта справка\n" +
+                "  status / статус        — состояние станции\n" +
+                "  list / список          — модули\n" +
+                "  next / далее           — завершить день\n" +
+                "  on <имя> / вкл <имя>   — включить модуль\n" +
+                "  off <имя> / выкл <имя> — выключить модуль\n" +
+                "  build solar <имя> <panels> — построить солнечное поле (10 науки)\n" +
+                "  build habitat <имя>    — жилой отсек (15 науки)\n" +
+                "  build greenhouse <имя> — оранжерея (15 науки)\n" +
+                "  build laboratory <имя> — лаборатория (25 науки)\n" +
+                "  repair <имя>           — починить сломанный модуль (5 науки)\n" +
+                "  emergency / авария     — аварийный сброс: -20 энергии, +15 кислорода\n" +
+                "  report / отчет         — полный отчёт\n" +
+                "  save / сохранить       — сохранить снимок\n" +
+                "  exit / выход           — выйти";
+        }
+
+        private string StatusText()
+        {
+            Station s = _game.Station;
+            return $"День {s.Day} из {s.Options.Days}; экипаж {s.Options.CrewCount}; " +
+                    $"энергия {s.Resources.Energy}, кислород {s.Resources.Oxygen}, " +
+                    $"еда {s.Resources.Food}, наука {s.Resources.Research}; " +
+                    $"буря {s.IsDustStorm}; статус {s.Status}; счёт {s.Score}";
+        }
+
+        private string ListText()
+        {
+            Station s = _game.Station;
+            var sb = new StringBuilder();
+            int i = 0;
+            foreach (StationModule m in s.Modules)
+            {
+                string broken = m.IsBroken ? " [СЛОМАН]" : "";
+                sb.AppendLine($"{i + 1}. {m}{broken}");
+                i++;
+            }
+            if (i == 0) sb.AppendLine("Модулей нет.");
+            return sb.ToString().TrimEnd();
+        }
+
+        private string SaveText()
+        {
+            string fileName = MissionStorage.Save(_game.Station);
+            return $"Снимок сохранён: {fileName}";
+        }
+
+        private string ExitText()
+        {
+            _game.MarkEarlyExit();
+            return _game.GetFinishMessage();
+        }
+
+        private string HandleOnOff(List<string> tokens, bool turnOn)
+        {
+            if (tokens.Count < 2)
+                return $"Ошибка: укажите имя модуля. Пример: {(turnOn ? "on" : "off")} Лаборатория";
+
+            var nameParts = new List<string>();
+            for (int i = 1; i < tokens.Count; i++)
+                nameParts.Add(tokens[i]);
+            string name = string.Join(" ", nameParts);
+
+            StationModule module = _game.Station.FindModule(name);
+            if (module == null)
+                return $"Ошибка: модуль '{name}' не найден.";
+
+            if (turnOn) module.TurnOn();
+            else module.TurnOff();
+
+            return $"Модуль {module.Name}: онлайн {module.IsOnline}";
+        }
+
+        private string HandleRepair(List<string> tokens)
+        {
+            if (tokens.Count < 2)
+                return "Ошибка: укажите имя модуля. Пример: repair Лаборатория";
+
+            var nameParts = new List<string>();
+            for (int i = 1; i < tokens.Count; i++)
+                nameParts.Add(tokens[i]);
+            string name = string.Join(" ", nameParts);
+
+            StationModule module = _game.Station.FindModule(name);
+            if (module == null)
+                return $"Ошибка: модуль '{name}' не найден.";
+
+            if (!module.IsBroken)
+                return $"Модуль {module.Name} не сломан.";
+
+            try
+            {
+                _game.Station.Resources.ConsumeResearch(5);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return "Ошибка: " + ex.Message;
+            }
+
+            module.Repair();
+            return $"Модуль {module.Name} починен. Списано науки: 5.";
+        }
+
+        private string HandleBuild(List<string> tokens)
+        {
+            if (tokens.Count < 3)
+                return "Ошибка: неверное число аргументов. Пример: build solar Резерв 2";
+
+            string moduleType = null;
+            var remaining = new List<string>();
+
+            foreach (string tok in tokens)
+            {
+                string t = Normalize(tok);
+                if (IsBuild(t)) continue;
+                if (moduleType == null && IsModuleType(t))
+                {
+                    moduleType = t;
+                    continue;
+                }
+                remaining.Add(tok);
+            }
+
+            if (moduleType == null)
+                return "Ошибка: не указан тип модуля (solar/habitat/greenhouse/laboratory).";
+
+            if (remaining.Count < 1)
+                return "Ошибка: не указано имя модуля. Пример: build solar Резерв 2";
+
+            if (moduleType == "solar" || moduleType == "солнечное" || moduleType == "солнечноеполе")
+            {
+                if (remaining.Count < 2)
+                    return "Ошибка: для солнечного поля нужно имя и число панелей. Пример: build solar Резерв 2";
+
+                string panelsToken = remaining[remaining.Count - 1];
+                int panels;
+                if (!int.TryParse(panelsToken, out panels))
+                    return "Ошибка: число панелей должно быть целым числом. Пример: build solar Резерв 2";
+
+                var nameParts = new List<string>();
+                for (int i = 0; i < remaining.Count - 1; i++)
+                    nameParts.Add(remaining[i]);
+                string name = string.Join(" ", nameParts);
+
+                if (name.Trim().Length == 0)
+                    return "Ошибка: не указано имя модуля. Пример: build solar Резерв 2";
+
+                try
+                {
+                    var solar = new SolarArray(name, panels);
+                    _game.Station.BuildModule(solar, 10);
+                    return $"Построен модуль {solar.Name}. Списано науки: 10.";
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+                {
+                    return "Ошибка: " + ex.Message;
+                }
+            }
+
+            string moduleName = string.Join(" ", remaining);
+            if (moduleName.Trim().Length == 0)
+                return "Ошибка: не указано имя модуля.";
+
+            try
+            {
+                if (moduleType == "habitat" || moduleType == "жилой" || moduleType == "жилойотсек")
+                {
+                    var habitat = new HabitatModule(moduleName);
+                    _game.Station.BuildModule(habitat, 15);
+                    return $"Построен модуль {habitat.Name}. Списано науки: 15.";
+                }
+                if (moduleType == "greenhouse" || moduleType == "оранжерея")
+                {
+                    var greenhouse = new GreenhouseModule(moduleName);
+                    _game.Station.BuildModule(greenhouse, 15);
+                    return $"Построен модуль {greenhouse.Name}. Списано науки: 15.";
+                }
+                if (moduleType == "laboratory" || moduleType == "лаборатория")
+                {
+                    var laboratory = new LaboratoryModule(moduleName);
+                    _game.Station.BuildModule(laboratory, 25);
+                    return $"Построен модуль {laboratory.Name}. Списано науки: 25.";
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+            {
+                return "Ошибка: " + ex.Message;
+            }
+
+            return "Ошибка: неизвестный тип модуля.";
+        }
+    }
+}
